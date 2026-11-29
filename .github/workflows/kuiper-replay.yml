@@ -5,6 +5,8 @@ on:
       - 'tools/kuiper_federation.py'
       - 'tools/replay_kuiper.py'
       - 'tools/combine_kuiper_replays.py'
+      - 'tools/kuiper-checkpoint004.json'
+      - 'tools/test_kuiper_combination.py'
       - 'tools/catalogue_scale.py'
       - 'tools/catalogue_compare.py'
       - 'tools/replay_assembly.py'
@@ -66,7 +68,15 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: python tools/replay_kuiper.py --kuiper _kuiper --roots _sources_later --source-commit 7c2a7b42905674fdcd3aa4bb50af14bc352a7747 --out kuiper-replay-later.json
-      - run: python tools/combine_kuiper_replays.py kuiper-replay.json kuiper-replay-later.json kuiper-coverage.json
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/kuiper-belt
+          ref: e8b04bea0d369e422cd6313981f1d51cbc4347b9
+          path: _sources_historical/Kuiper-belt
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python tools/replay_kuiper.py --kuiper _kuiper --roots _sources_historical --source-commit e8b04bea0d369e422cd6313981f1d51cbc4347b9 --out kuiper-replay-historical.json
+      - run: python tools/combine_kuiper_replays.py kuiper-replay.json kuiper-replay-later.json kuiper-replay-historical.json kuiper-coverage.json --baseline tools/kuiper-checkpoint004.json
       - uses: actions/upload-artifact@v4
         with:
           name: kuiper-replay
@@ -74,6 +84,7 @@ jobs:
             kuiper-replay.json
             instrument-evidence.json
             kuiper-replay-later.json
+            kuiper-replay-historical.json
             kuiper-coverage.json
   assembly:
     runs-on: ubuntu-24.04
