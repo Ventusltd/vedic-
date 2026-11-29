@@ -9,6 +9,7 @@ on:
       - 'tools/catalogue_compare.py'
       - 'tools/replay_assembly.py'
       - 'tools/assembly_fixture.mjs'
+      - 'tools/circuit_visit.mjs'
       - 'tools/join_instrument_evidence.py'
       - '.github/workflows/kuiper-replay.yml'
   workflow_dispatch:
@@ -88,13 +89,20 @@ jobs:
           path: _gridatlas
           persist-credentials: false
           sparse-checkout: tools/satnav
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/ventus-grid-engine
+          ref: 7c2a7b42905674fdcd3aa4bb50af14bc352a7747
+          path: _engine
+          persist-credentials: false
+          sparse-checkout: engine
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: python tools/replay_assembly.py --gridatlas _gridatlas --out assembly-evidence.json
+      - run: python tools/replay_assembly.py --gridatlas _gridatlas --engine _engine --out assembly-evidence.json
       - uses: actions/upload-artifact@v4
         with:
           name: assembly-evidence
