@@ -1,0 +1,144 @@
+name: VEDIC Kuiper bounded replay
+on:
+  pull_request:
+    paths:
+      - 'tools/kuiper_federation.py'
+      - 'tools/replay_kuiper.py'
+      - 'tools/combine_kuiper_replays.py'
+      - 'tools/kuiper-checkpoint004.json'
+      - 'tools/test_kuiper_combination.py'
+      - 'tools/catalogue_scale.py'
+      - 'tools/catalogue_compare.py'
+      - 'tools/replay_assembly.py'
+      - 'tools/assembly_fixture.mjs'
+      - 'tools/circuit_visit.mjs'
+      - 'tools/join_instrument_evidence.py'
+      - 'tools/exact_federation.py'
+      - 'tools/test_exact_federation.py'
+      - 'tools/spider_dependency_fixture.mjs'
+      - 'tools/kuiper-checkpoint005.json'
+      - '.github/workflows/kuiper-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/catalogue_scale.py
+      - run: python -m pip install duckdb==1.3.2
+      - run: python tools/catalogue_compare.py --out catalogue-comparison.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catalogue-comparison
+          path: catalogue-comparison.json
+  navigate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/kuiper-belt
+          ref: e78ef9441bef8a8c4a3be47095564d24e14770a3
+          path: _kuiper
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/ventus-grid-engine
+          ref: 487ec7bd38dfa5aecb1c75da53b4a866ab2101cb
+          path: _sources/ventus-grid-engine
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/replay_kuiper.py --kuiper _kuiper --roots _sources --out kuiper-replay.json
+      - run: python tools/join_instrument_evidence.py kuiper-replay.json instrument-evidence.json
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/ventus-grid-engine
+          ref: 7c2a7b42905674fdcd3aa4bb50af14bc352a7747
+          path: _sources_later/ventus-grid-engine
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python tools/replay_kuiper.py --kuiper _kuiper --roots _sources_later --source-commit 7c2a7b42905674fdcd3aa4bb50af14bc352a7747 --out kuiper-replay-later.json
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/kuiper-belt
+          ref: e8b04bea0d369e422cd6313981f1d51cbc4347b9
+          path: _sources_historical/Kuiper-belt
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python tools/replay_kuiper.py --kuiper _kuiper --roots _sources_historical --source-commit e8b04bea0d369e422cd6313981f1d51cbc4347b9 --out kuiper-replay-historical.json
+      - run: python tools/combine_kuiper_replays.py kuiper-replay.json kuiper-replay-later.json kuiper-replay-historical.json kuiper-coverage.json --baseline tools/kuiper-checkpoint005.json
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/stars
+          ref: fa4cc18ca196aa4f1f0386caebf35d95c48bb56e
+          path: _stars
+          persist-credentials: false
+          sparse-checkout: modular/graph.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read authoritative numbered database without modifying producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download modular-star --repo Ventusltd/stars --pattern modular.sqlite.gz --dir "$RUNNER_TEMP"
+          sha256sum "$RUNNER_TEMP/modular.sqlite.gz"
+          gzip -dc "$RUNNER_TEMP/modular.sqlite.gz" > "$RUNNER_TEMP/modular.sqlite"
+          python tools/exact_federation.py --engine _sources/ventus-grid-engine --stars-db "$RUNNER_TEMP/modular.sqlite" --stars-graph _stars/modular/graph.json --coverage kuiper-coverage.json --out exact-federation.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuiper-replay
+          path: |
+            kuiper-replay.json
+            instrument-evidence.json
+            kuiper-replay-later.json
+            kuiper-replay-historical.json
+            kuiper-coverage.json
+            exact-federation.json
+  assembly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/gridatlas
+          ref: 2cc9238caaeeac87de71187e9eae3c7823277d38
+          path: _gridatlas
+          persist-credentials: false
+          sparse-checkout: tools/satnav
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/ventus-grid-engine
+          ref: 7c2a7b42905674fdcd3aa4bb50af14bc352a7747
+          path: _engine
+          persist-credentials: false
+          sparse-checkout: engine
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python tools/replay_assembly.py --gridatlas _gridatlas --engine _engine --out assembly-evidence.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assembly-evidence
+          path: assembly-evidence.json
