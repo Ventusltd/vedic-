@@ -208,7 +208,15 @@ def main(root=ROOT, *, run_demos=True, offline=False, base_path=''):
                         assert page.locator("#dictRows a[href^='./demo.html']").count() == 0
                         if not paged:
                             assert page.locator("#dictRows tr").first.get_by_text("How to see it:", exact=False).count() == 1
-                        expected = {e["gg_id"]: e["application"]["url"] for e in entries}
+                        # SatNav intentionally launches the working field application, not the source file.
+                        # Keep independent exact-source checks below for every row.
+                        expected = {
+                            e["gg_id"]: (
+                                "https://ventusltd.github.io/gridatlas/atlas/v/satnav-road-to-field-202611281800/"
+                                if paged and e["estate_group"] == "SatNav" else e["application"]["url"]
+                            )
+                            for e in entries
+                        }
                         for i in range(expected_pages):
                             rows = page.locator("#dictRows tr").evaluate_all("""(rs) => rs.map(r => [r.cells[6].textContent, r.cells[1].querySelector('a').getAttribute('href'), ['a.code-source','a[href^="https://raw.githubusercontent.com/"]','a[href^="https://ventusltd.github.io/stars/code.html"]','a[href^="https://ventusltd.github.io/kuiper-belt/"]'].map(sel => Array.from(r.cells[2].querySelectorAll(sel), a=>a.getAttribute('href')))])""")
                             assert len(rows) == min(100, len(entries) - 100*i)

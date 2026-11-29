@@ -121,7 +121,12 @@ FIND_CAPABILITY_CONTRACT = {
     "receipt": source_link(FIND_CAPABILITY_SOURCE),
 }
 
-EXPLICIT_CONTRACTS = (LIGHTNING_CONTRACT, SOLAR_LOOP_AREA_CONTRACT, FIND_CAPABILITY_CONTRACT)
+# Owner-reviewed SatNav contracts; exact receipts are reproduced by the existing admission gate.
+SATNAV_CONTRACTS = tuple(
+    {key: value for key, value in candidate.items() if key != "policy_receipt"}
+    for candidate in json.loads((ROOT / "data/satnav-source-contracts.json").read_bytes())["records"]
+)
+EXPLICIT_CONTRACTS = (LIGHTNING_CONTRACT, SOLAR_LOOP_AREA_CONTRACT, FIND_CAPABILITY_CONTRACT, *SATNAV_CONTRACTS)
 
 
 def pinned_functions(raw):

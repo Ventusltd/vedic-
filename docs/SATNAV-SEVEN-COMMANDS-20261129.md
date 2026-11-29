@@ -1,0 +1,5 @@
+# SatNav seven new command admissions
+
+Proposed IDs 96–102, preserving all 95 prior entries. The application identity remains the existing SatNav estate group, not a duplicate command. The published application column links the same owner-tested field release for all eleven SatNav commands; each View code link remains a precise pinned source span. The detail panel provides the full verified TXT teleprint. No changes to SatNav/GridAtlas production. New rows are static source candidates, not executable VEDIC bindings. Runtime, offline navigation and physical gate acceptance are not promoted by this change.
+
+Existing commands 62–65 and mathematics 1, 5, 6, 17, 18 remain separate reusable meanings. The seven reviewed contracts have explicit immutable source and digest receipts. The two narrow source-boundary exceptions cover only pinned immutable blobs; the generic lexical checker is unchanged. Review via source-admission replay and normal Pages candidate CI. Preserve the manifest commit by merge commit, not squash.

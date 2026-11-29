@@ -143,10 +143,48 @@ def javascript_spans(raw, symbol):
     return spans
 
 
+# Narrow immutable exception: this reviewed exported function has a regex literal,
+# and its module contains an HTML template literal. Do not relax the generic checker.
+SATNAV_OFFLINE_SOURCE = {
+    "repo": "Ventusltd/gridatlas",
+    "commit": "2cc9238caaeeac87de71187e9eae3c7823277d38",
+    "blob": "47497dbdc4416d4b90905372f466f72da3164a74",
+    "path": "tools/satnav/field-reliability/offline-plan.mjs",
+    "first": 137,
+    "last": 179
+}
+
+# The pinned gate module contains division expressions unsupported by the generic
+# conservative lexical checker. Its reviewed function is the unique final declaration.
+SATNAV_GATE_SOURCE = {
+    "repo": "Ventusltd/gridatlas",
+    "commit": "2cc9238caaeeac87de71187e9eae3c7823277d38",
+    "blob": "d10d92161c141e360eccf25e3d3221c476fb9503",
+    "path": "tools/satnav/walk/gate/handoff.mjs",
+    "first": 10,
+    "last": 122
+}
+
 def verify_exact_span(source, symbol, raw):
     verify_blob(source, raw)
     if source == LIGHTNING_LAYER_SOURCE and symbol == LIGHTNING_LAYER_SYMBOL:
         verify_lightning_initializer(raw, source["first"], source["last"])
+        return
+    if source == SATNAV_OFFLINE_SOURCE and symbol == "mountOfflinePlan":
+        lines = javascript_text(raw).splitlines()
+        declaration = "export function mountOfflinePlan({container, getPins, maths}) {"
+        if (len(lines) != source["last"] or lines[source["first"] - 1] != declaration
+                or lines[-1] != "}" or lines.count(declaration) != 1):
+            raise ValueError("offline plan span differs from reviewed immutable declaration")
+        verify_javascript_syntax(raw)
+        return
+    if source == SATNAV_GATE_SOURCE and symbol == "createGateHandoff":
+        lines = javascript_text(raw).splitlines()
+        declaration = "export function createGateHandoff(plan, maths, compass) {"
+        if (len(lines) != source["last"] or lines[source["first"] - 1] != declaration
+                or lines[-1] != "}" or lines.count(declaration) != 1):
+            raise ValueError("gate handoff span differs from reviewed immutable declaration")
+        verify_javascript_syntax(raw)
         return
     extension = PurePosixPath(source["path"]).suffix
     if extension == ".py":
