@@ -8,9 +8,10 @@ from pathlib import Path
 import duckdb
 import opensea_controller as c
 
-ROOT = Path(os.environ["OPENSEA_PRODUCER"])
+ROOT = Path(os.environ.get("OPENSEA_PRODUCER", "."))
 NOW = datetime(2026,11,29,23,tzinfo=timezone.utc)
 
+@unittest.skipUnless("OPENSEA_PRODUCER" in os.environ, "dedicated pinned-producer workflow")
 class Tests(unittest.TestCase):
     def test_status(self):
         s=c.execute(ROOT,now=NOW)
@@ -56,6 +57,9 @@ class Tests(unittest.TestCase):
                         ({"region":"union","feature":"x' OR 1=1"},"INVALID_FEATURE")):
             with self.subTest(kw=kw),self.assertRaisesRegex(c.Refusal,code):
                 c.execute(ROOT,**kw)
+    def test_unavailable(self):
+        with tempfile.TemporaryDirectory() as d,self.assertRaisesRegex(c.Refusal,"DATA_UNAVAILABLE"):
+            c.execute(Path(d),now=NOW)
     def test_stale(self):
         self.assertEqual(c.execute(ROOT,now=datetime(2026,12,10,tzinfo=timezone.utc))["freshness"],"STALE")
     def test_corrupt(self):
