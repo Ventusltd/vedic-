@@ -55,6 +55,9 @@ def search_test(query, expected):
     return {"checks":len(timings), "warm_p50_ms":round(statistics.median(timings),3),
             "warm_p95_ms":round(sorted(timings)[int(len(timings)*.95)-1],3)}
 
+def sql_path(path):
+    return "'" + str(path).replace("'", "''") + "'"
+
 def benchmark(n, root):
     root.mkdir()
     csv_path = root/"fixture.csv"
@@ -123,7 +126,7 @@ def benchmark(n, root):
     with duckdb.connect() as db:
         db.execute("SET threads=1")
         def build_parquet():
-            db.execute("COPY (SELECT * FROM read_csv(?, header=true, columns={'id':'BIGINT','word':'VARCHAR','purpose':'VARCHAR','alias':'VARCHAR','domain':'VARCHAR','search':'VARCHAR'}) ORDER BY id) TO ? (FORMAT PARQUET, COMPRESSION ZSTD)",[str(csv_path),str(parquet)])
+            db.execute("COPY (SELECT * FROM read_csv(?, header=true, columns={'id':'BIGINT','word':'VARCHAR','purpose':'VARCHAR','alias':'VARCHAR','domain':'VARCHAR','search':'VARCHAR'}) ORDER BY id) TO " + sql_path(parquet) + " (FORMAT PARQUET, COMPRESSION ZSTD)",[str(csv_path)])
         _,build=timed(build_parquet)
     size=parquet.stat().st_size
     with duckdb.connect() as db:
@@ -133,7 +136,7 @@ def benchmark(n, root):
         assert got==expected[0]
         stats=search_test(query,expected)
         def append():
-            db.execute("COPY (SELECT ?::BIGINT AS id, 'uniqueappend' AS word, 'fixture' AS purpose, 'uniqueappend' AS alias, 'test' AS domain, 'uniqueappend' AS search) TO ? (FORMAT PARQUET, COMPRESSION ZSTD)",[n+1,str(part/"000001.parquet")])
+            db.execute("COPY (SELECT ?::BIGINT AS id, 'uniqueappend' AS word, 'fixture' AS purpose, 'uniqueappend' AS alias, 'test' AS domain, 'uniqueappend' AS search) TO " + sql_path(part/"000001.parquet") + " (FORMAT PARQUET, COMPRESSION ZSTD)",[n+1])
         _,append_ms=timed(append)
         assert query("uniqueappend",0)==[n+1]
         assert db.execute("SELECT count(*),count(DISTINCT id) FROM read_parquet(?)",[str(part/"*.parquet")]).fetchone()==(n+1,n+1)
