@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+
+const root = process.argv[2];
+const { index, normalise } = await import(pathToFileURL(join(root, 'v9-nearest-search.js')));
+const { distanceKm, initialBearingDeg } = await import(pathToFileURL(join(root, 'v9-geodesy.js')));
+const a = { name: 'ALPHA 132KV SUBSTATION', location: {lon: 1, lat: 0}, voltages_kv: [132] };
+const b = { name: 'BETA', location: {lon: 2, lat: 0}, voltages_kv: [400] };
+const lookup = index([b, a]);
+assert.equal(normalise(a.name), 'ALPHA');
+assert.equal(lookup.byName('Alpha'), a);
+const nearest = lookup.nearest(0, 0, {minimumKv: 132});
+assert.equal(nearest.point, a);
+assert.ok(Math.abs(nearest.km - Math.PI * 6378.137 / 180) < 1e-9);
+assert.equal(nearest.km, distanceKm(0, 0, 1, 0));
+assert.equal(lookup.nearest(0, 0, {minimumKv: 400}).point, b);
+assert.equal(lookup.nearest(0, 0, {minimumKv: 500}), null);
+assert.equal(initialBearingDeg(0, 0, 1, 0), 90);
+console.log(JSON.stringify({comparisons: 5, matched: 5}));

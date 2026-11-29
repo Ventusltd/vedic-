@@ -13,6 +13,10 @@ on:
       - 'tools/assembly_fixture.mjs'
       - 'tools/circuit_visit.mjs'
       - 'tools/join_instrument_evidence.py'
+      - 'tools/exact_federation.py'
+      - 'tools/test_exact_federation.py'
+      - 'tools/spider_dependency_fixture.mjs'
+      - 'tools/kuiper-checkpoint005.json'
       - '.github/workflows/kuiper-replay.yml'
   workflow_dispatch:
 permissions:
@@ -76,7 +80,26 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: python tools/replay_kuiper.py --kuiper _kuiper --roots _sources_historical --source-commit e8b04bea0d369e422cd6313981f1d51cbc4347b9 --out kuiper-replay-historical.json
-      - run: python tools/combine_kuiper_replays.py kuiper-replay.json kuiper-replay-later.json kuiper-replay-historical.json kuiper-coverage.json --baseline tools/kuiper-checkpoint004.json
+      - run: python tools/combine_kuiper_replays.py kuiper-replay.json kuiper-replay-later.json kuiper-replay-historical.json kuiper-coverage.json --baseline tools/kuiper-checkpoint005.json
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/stars
+          ref: fa4cc18ca196aa4f1f0386caebf35d95c48bb56e
+          path: _stars
+          persist-credentials: false
+          sparse-checkout: modular/graph.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read authoritative numbered database without modifying producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download modular-star --repo Ventusltd/stars --pattern modular.sqlite.gz --dir "$RUNNER_TEMP"
+          sha256sum "$RUNNER_TEMP/modular.sqlite.gz"
+          gzip -dc "$RUNNER_TEMP/modular.sqlite.gz" > "$RUNNER_TEMP/modular.sqlite"
+          python tools/exact_federation.py --engine _sources/ventus-grid-engine --stars-db "$RUNNER_TEMP/modular.sqlite" --stars-graph _stars/modular/graph.json --coverage kuiper-coverage.json --out exact-federation.json
       - uses: actions/upload-artifact@v4
         with:
           name: kuiper-replay
@@ -86,6 +109,7 @@ jobs:
             kuiper-replay-later.json
             kuiper-replay-historical.json
             kuiper-coverage.json
+            exact-federation.json
   assembly:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
