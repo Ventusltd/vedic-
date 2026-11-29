@@ -24,6 +24,21 @@ class ShardsTests(unittest.TestCase):
         for entry in idx["entries"]:
             for record in entry["code_sources"]:
                 self.assertEqual(set(record["source"]),{"repo","commit","path","first","last"})
+    def test_satnav_application_and_precise_code_are_separate(self):
+        d=json.loads((ROOT/"data/dictionary.json").read_bytes())
+        t=json.loads((ROOT/"data/translation-geodesy.json").read_bytes())
+        files=build(d,t)
+        idx=json.loads(files[INDEX])
+        satnav=[e for e in idx["entries"] if e["estate_group"]=="SatNav"]
+        self.assertEqual(len(satnav),11)
+        for row in satnav:
+            self.assertEqual(row["launch"],["SatNav","https://ventusltd.github.io/gridatlas/atlas/v/satnav-road-to-field-202611281800/"])
+            self.assertTrue(row["code_sources"])
+            detail=next(e for e in json.loads(files[row["page"]])["entries"] if e["gg_id"]==row["gg_id"])
+            self.assertIn("teleprint/satnav-source-20261129.txt",detail["application"]["teleprint_url"])
+            self.assertEqual(detail["application"]["state"],"RELATED_APPLICATION_RUNTIME_UNVERIFIED")
+        self.assertEqual({e["number"] for e in satnav},{62,63,64,65,*range(96,103)})
+
     def test_101_rows(self):
         d=json.loads((ROOT/"data/dictionary.json").read_bytes())
         t=json.loads((ROOT/"data/translation-geodesy.json").read_bytes())
