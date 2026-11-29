@@ -5,6 +5,9 @@ on:
       - 'tools/kuiper_federation.py'
       - 'tools/replay_kuiper.py'
       - 'tools/catalogue_scale.py'
+      - 'tools/replay_assembly.py'
+      - 'tools/assembly_fixture.mjs'
+      - 'tools/join_instrument_evidence.py'
       - '.github/workflows/kuiper-replay.yml'
   workflow_dispatch:
 permissions:
@@ -45,7 +48,35 @@ jobs:
         with:
           python-version: '3.12'
       - run: python tools/replay_kuiper.py --kuiper _kuiper --roots _sources --out kuiper-replay.json
+      - run: python tools/join_instrument_evidence.py kuiper-replay.json instrument-evidence.json
       - uses: actions/upload-artifact@v4
         with:
           name: kuiper-replay
-          path: kuiper-replay.json
+          path: |
+            kuiper-replay.json
+            instrument-evidence.json
+  assembly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/gridatlas
+          ref: 2cc9238caaeeac87de71187e9eae3c7823277d38
+          path: _gridatlas
+          persist-credentials: false
+          sparse-checkout: tools/satnav
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python tools/replay_assembly.py --gridatlas _gridatlas --out assembly-evidence.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assembly-evidence
+          path: assembly-evidence.json
