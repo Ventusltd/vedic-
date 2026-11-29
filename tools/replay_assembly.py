@@ -122,8 +122,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--gridatlas",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--engine",type=Path)
     a=p.parse_args()
-    result=run(a.gridatlas)
+    result=run(a.gridatlas,a.engine)
     with a.out.open("x",encoding="utf-8") as f:
         json.dump(result,f,indent=2)
     print(json.dumps(result,indent=2))
