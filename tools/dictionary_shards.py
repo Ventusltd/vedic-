@@ -57,13 +57,19 @@ def build(d,t):
             patterns=sorted(set(tags+[p for p,w in PATTERNS.items() if terms.intersection(w)]),key=str.casefold)
             row={k:e[k] for k in ("gg_id","number","word","estate_group","discipline","vedic_class_candidate","created_utc")}
             app=e.get("application") or {}
+            # Presentation mapping only; preserve permanent source-admission replay.
+            if e["estate_group"] == "SatNav":
+                app = {**app, "name": "SatNav",
+                       "url": "https://ventusltd.github.io/gridatlas/atlas/v/satnav-road-to-field-202611281800/",
+                       "instructions": "Open the field application. Exact command source and full teleprint are separate; application launch is not an executable VEDIC binding.",
+                       "teleprint_url": "https://raw.githubusercontent.com/Ventusltd/satnav/ae4496f947086cca02e54a2ddb9bda572672214b/teleprint/satnav-source-20261129.txt"}
             row.update(purpose=purpose, launch=[app["name"],app["url"]] if app else None,
                        priority=e.get("priority",9),page=path,components=e.get("components",[]),patterns=patterns,code_sources=code_sources(e),
                        search=tokens(" ".join([e["word"],e["gg_id"],purpose,e["estate_group"],e["discipline"],
                              e["vedic_class_candidate"],symbol,*aliases,*patterns,
                              *("family "+str(n) for n in e.get("modular_family_refs",[]))])))
             index.append(row)
-            detail.append({**e,"patterns":patterns})
+            detail.append({**e,"patterns":patterns,**({"application":app} if app else {})})
         result[path]=encode({"schema":"vedic.command-page.v1","entries":detail})
     result[INDEX]=encode({"schema":"vedic.command-index.v1","count":len(index),"page_size":SIZE,"resources":d["resources"],"entries":index})
     return result
