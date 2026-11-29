@@ -30,6 +30,7 @@ def source_pin(s):
 
 def plan(dictionary, translations):
     records = {r["id"]: r for r in translations["records"]}
+    require(len(records) == len(translations["records"]), "duplicate translation")
     entries = dictionary["entries"]
     ids = {e["gg_id"] for e in entries}
     require(len(ids) == len(entries), "duplicate command")
@@ -65,6 +66,8 @@ def endpoint(request, receipt):
         return None, "missing producer receipt"
     if any(receipt.get(k) != request[k] for k in ("id", "repo", "commit", "blob", "path", "line")):
         return None, "receipt request mismatch"
+    if receipt.get("wafer_rows_same_sha12"):
+        return None, "ambiguous wafer commit prefix"
     if receipt.get("on_wafer") is not True or receipt.get("verified") is not True:
         return None, receipt.get("reason") or "producer did not verify"
     if (not isinstance(receipt.get("repo_on_wafer"), str) or

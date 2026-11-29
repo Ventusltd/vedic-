@@ -1,0 +1,51 @@
+name: VEDIC Kuiper bounded replay
+on:
+  pull_request:
+    paths:
+      - 'tools/kuiper_federation.py'
+      - 'tools/replay_kuiper.py'
+      - 'tools/catalogue_scale.py'
+      - '.github/workflows/kuiper-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/catalogue_scale.py
+  navigate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/kuiper-belt
+          ref: e78ef9441bef8a8c4a3be47095564d24e14770a3
+          path: _kuiper
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Ventusltd/ventus-grid-engine
+          ref: 487ec7bd38dfa5aecb1c75da53b4a866ab2101cb
+          path: _sources/ventus-grid-engine
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/replay_kuiper.py --kuiper _kuiper --roots _sources --out kuiper-replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuiper-replay
+          path: kuiper-replay.json
