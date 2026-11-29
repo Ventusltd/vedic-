@@ -1,4 +1,4 @@
-"""Replay the original Kuiper forward and reverse instruments on MEASURE/BEARING.
+"""Replay the original Kuiper forward and reverse instruments on the pinned Grid Engine source group.
 
 Requires complete trees for pinned commits in local authorised Git checkouts.
 No source text or producer receipt is published; only a compact evidence receipt.
@@ -17,7 +17,9 @@ from semantic_compiler import strict_json
 
 ROOT = Path(__file__).resolve().parents[1]
 KUIPER = "e78ef9441bef8a8c4a3be47095564d24e14770a3"
-IDS = {"GG2050-VEDIC-000001", "GG2050-VEDIC-000005"}
+SOURCE_REPO = "ventus-grid-engine"
+SOURCE_COMMIT = "487ec7bd38dfa5aecb1c75da53b4a866ab2101cb"
+CONTROL_IDS = {"GG2050-VEDIC-000001", "GG2050-VEDIC-000005"}
 
 
 def git(repo, *args):
@@ -41,8 +43,11 @@ def replay(kuiper, roots):
     d_raw, t_raw = [(ROOT / name).read_bytes() for name in ("data/dictionary.json", "data/translation-geodesy.json")]
     d, t = strict_json(d_raw), strict_json(t_raw)
     _, all_requests = plan(d, t)
-    requests = [r for r in all_requests if r["id"].split(":")[0] in IDS]
-    require(len(requests) == 4, "expected four endpoints")
+    requests = [r for r in all_requests if r["repo"] == SOURCE_REPO and r["commit"] == SOURCE_COMMIT]
+    ids = {r["id"].split(":")[0] for r in requests}
+    require(CONTROL_IDS <= ids and len(requests) == 2 * len(ids), "incomplete source group")
+    require(git(roots / SOURCE_REPO, "rev-parse", "HEAD").decode().strip() == SOURCE_COMMIT,
+            "source checkout revision")
     spec = importlib.util.spec_from_file_location("pinned_kuiper_key", kuiper / "tools/key.py")
     key = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(key)
@@ -56,7 +61,11 @@ def replay(kuiper, roots):
         repo = roots / r["repo"]
         require(git(repo, "rev-parse", r["commit"][:12]).decode().strip() == r["commit"], "short Git SHA mismatch")
         require(git(repo, "rev-parse", f'{r["commit"]}:{r["path"]}').decode().strip() == r["blob"], "wrong source blob")
-        source_bytes[r["id"]] = git(repo, "cat-file", "blob", r["blob"])
+        body = git(repo, "cat-file", "blob", r["blob"])
+        require(b"\x00" not in body[:8000], "binary source blob")
+        line_count = body.count(b"\n") + int(bool(body) and not body.endswith(b"\n"))
+        require(1 <= r["line"] <= line_count, "source line outside blob")
+        source_bytes[r["id"]] = body
     with tempfile.TemporaryDirectory() as tmp:
         req, out = Path(tmp)/"requests.json", Path(tmp)/"receipts.json"
         req.write_text(json.dumps(requests), encoding="utf-8")
@@ -82,11 +91,21 @@ def replay(kuiper, roots):
                                           request["blob"], request["path"], request["line"]), "reverse source mismatch")
         checks.append({**request, "key": address, "blob_sha256": digest(source_bytes[request["id"]]),
                        "independent_reverse": True})
+    # Compare exact sets at every verified interval boundary and adjacent key.
+    # Overlaps must return every command, not just the first match.
+    intervals = {r["id"]: r["kuiper"]["interval"] for r in rows if r["id"] in ids}
+    probes = {k + delta for lo, hi in intervals.values() for k in (lo, hi) for delta in (-1, 0, 1)}
+    for address in sorted(probes):
+        expected = {identity for identity, (lo, hi) in intervals.items() if lo <= address <= hi}
+        require(set(reverse_key(rows, address)) == expected, "reverse interval membership disagreement")
     return {"schema":"vedic.kuiper.replay.v1", "producer_commit": KUIPER,
             "producer_files_sha256": pins, "dictionary_sha256":digest(d_raw),
             "translations_sha256":digest(t_raw), "raw_receipt_sha256":digest(raw),
             "address_space":space, "issued":issued, "endpoints":checks,
-            "scope":"four endpoints; no runtime admission or public promotion"}
+            "source_group":{"repo":SOURCE_REPO,"commit":SOURCE_COMMIT,"commands":len(ids),
+                            "endpoints":len(checks),"boundary_probes":len(probes),
+                            "direct_catalogue_commands":len(all_requests)//2},
+            "scope":"pinned Grid Engine source group; no runtime admission or public promotion"}
 
 
 def main():
