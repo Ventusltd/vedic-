@@ -1,24 +1,24 @@
 {
   "schema": "vedic.daily-state.v1",
-  "source_commit": "f287b2f1ee0b6926525bd67db097f3d87ddcd75d",
-  "run_id": 46262766967,
+  "source_commit": "1a2433bd5605e0beb36bc88eb0738d73ee0b2c5c",
+  "run_id": 46438339311,
   "family": {
     "schema": "vedic.daily-family-pulse.v2",
     "producer_asset": {
-      "id": 807814597,
-      "size": 3818564,
-      "digest": "sha256:18705b9872bdc6976748e4d81f0629530115743f19566d18d8d04ab85dc91d27",
-      "updated_at": "2026-11-29T09:25:06Z"
+      "id": 812229467,
+      "size": 3824286,
+      "digest": "sha256:b78f2f4812526da18c4819bd8793fa78f4864f5bb540e157a2cc998cfe0c1144",
+      "updated_at": "2026-11-30T10:35:23Z"
     },
-    "producer_family_count": 34402,
-    "current_placement_family_count": 28280,
+    "producer_family_count": 34457,
+    "current_placement_family_count": 28328,
     "scanned_families": 100,
-    "previous_cursor": 203,
-    "next_cursor": 304,
-    "cursor_family_hash": "af796b37d651076fdfe7d31a3569234ca3a75e45dc180cef5d778c9ba29a1d2b",
+    "previous_cursor": 304,
+    "next_cursor": 404,
+    "cursor_family_hash": "9961df2b0b034ae3049249d95d02a27d58cade2aeeb4c8c8a04079dec3b13935",
     "status": "research_candidates",
-    "dictionary_count": 95,
-    "proposed_dictionary_count": 95,
+    "dictionary_count": 102,
+    "proposed_dictionary_count": 102,
     "proposed_additions": [],
     "held": [
       {
@@ -31,136 +31,136 @@
   },
   "accelerator": {
     "schema": "vedic.daily-accelerator.v1",
-    "database_sha256": "d64cbd7949b1c209eb8124044ff1606fd9746daac70ca6c2957cc8068b8917ee",
-    "method_sha256": "ddb6ebb8b39e2740f4dcf1d8fe35455441ca95d17b0d37682ae2da8483c4d77e",
-    "completed_rounds": 3,
+    "database_sha256": "1c59610f4f8ddace1a55c5117cab90eb2e59666dc5ec46e1555ea8f5ef3dc51f",
+    "method_sha256": "efd4b4fb9fb6c597e3194db4c4b80dc3b13b40144da87c668af8f91683f90ca0",
+    "completed_rounds": 1,
     "probe_coverage": {
       "MEASURE GEODESIC DISTANCE": {
-        "tested": 48,
+        "tested": 16,
         "total": 75
       },
       "FIND INITIAL BEARING": {
-        "tested": 24,
+        "tested": 16,
         "total": 24
       },
       "CHECK GRID CAPACITY": {
-        "tested": 48,
+        "tested": 16,
         "total": 75
       },
       "SIZE ENERGY STORAGE": {
-        "tested": 48,
+        "tested": 16,
         "total": 147
       },
       "CALCULATE ELECTRICAL POWER": {
-        "tested": 48,
+        "tested": 16,
         "total": 140
       },
       "ESTIMATE ELECTRICAL LOSSES": {
-        "tested": 48,
+        "tested": 16,
         "total": 84
       },
       "CONVERT MAP COORDINATES": {
-        "tested": 48,
+        "tested": 16,
         "total": 112
       },
       "DRAW MAP FEATURES": {
-        "tested": 48,
+        "tested": 16,
         "total": 140
       },
       "FIND PROJECT LOCATIONS": {
-        "tested": 48,
+        "tested": 16,
         "total": 75
       },
       "FILTER PROJECT REGISTER": {
-        "tested": 48,
+        "tested": 16,
         "total": 105
       },
       "BUILD PROJECT MAP LINKS": {
-        "tested": 48,
+        "tested": 16,
         "total": 105
       },
       "LOAD COLUMNAR DATA": {
-        "tested": 48,
+        "tested": 16,
         "total": 90
       },
       "VALIDATE SECTOR DATA": {
-        "tested": 48,
+        "tested": 16,
         "total": 105
       },
       "VERIFY SOURCE IDENTITY": {
-        "tested": 48,
+        "tested": 16,
         "total": 180
       },
       "BUILD RELEASE MANIFESTS": {
-        "tested": 48,
+        "tested": 16,
         "total": 126
       },
       "TRACK SOURCE PROVENANCE": {
-        "tested": 48,
+        "tested": 16,
         "total": 105
       },
       "SCHEDULE RETRY REQUESTS": {
-        "tested": 48,
+        "tested": 16,
         "total": 126
       },
       "FILTER AND RANK RECORDS": {
-        "tested": 48,
+        "tested": 16,
         "total": 168
       },
       "AGGREGATE DATA RECORDS": {
-        "tested": 48,
+        "tested": 16,
         "total": 147
       },
       "PARSE STRUCTURED DOCUMENTS": {
-        "tested": 48,
+        "tested": 16,
         "total": 180
       },
       "CONTROL MAP VIEW": {
-        "tested": 48,
+        "tested": 16,
         "total": 196
       },
       "RENDER USER INTERFACE": {
-        "tested": 48,
+        "tested": 16,
         "total": 180
       },
       "UPDATE APPLICATION STATE": {
-        "tested": 48,
+        "tested": 16,
         "total": 126
       },
       "CHECK SOFTWARE BEHAVIOUR": {
-        "tested": 48,
+        "tested": 16,
         "total": 105
       },
       "START APPLICATION": {
-        "tested": 48,
+        "tested": 16,
         "total": 360
       },
       "BUILD INTERFACE LAYOUT": {
-        "tested": 48,
+        "tested": 16,
         "total": 315
       },
       "WRITE RESEARCH REPORTS": {
-        "tested": 48,
+        "tested": 16,
         "total": 196
       },
       "READ REMOTE DATA": {
-        "tested": 48,
+        "tested": 16,
         "total": 168
       },
       "RENDER MAP OVERLAYS": {
-        "tested": 48,
+        "tested": 16,
         "total": 168
       },
       "CREATE ELECTRICAL CIRCUITS": {
-        "tested": 48,
+        "tested": 16,
         "total": 168
       },
       "MANAGE LOCAL FILES": {
-        "tested": 48,
+        "tested": 16,
         "total": 196
       },
       "MATCH DATA IDENTIFIERS": {
-        "tested": 48,
+        "tested": 16,
         "total": 196
       }
     }
