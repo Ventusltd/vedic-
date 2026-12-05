@@ -15,9 +15,15 @@ See `docs/VEDIC-LANGUAGE.md` for the statement structure and invariants.
 
 ```
 extract.py ──> out/units.parquet ──> candidates.py ──> out/candidates.parquet
- (one row per function,               (cluster, score,     out/candidates.md
-  method or class; see                 gate, draft)        out/clusters-summary.json
-  CONTRACT.md)                                             runs.tsv (+1 line), LATEST.md
+ (one row per function,               (cluster, split,     out/candidates.md
+  method or class; see                 score, gate,        out/clusters-summary.json
+  CONTRACT.md)                         draft)              runs.tsv (+1 line), LATEST.md
+                                                               │
+                       modular_join.py (optional, Modular Star DB): families, first lines,
+                                                               │  underground links
+                       enrich.py (optional, Elements catalogue): Elements keys, proposed
+                                                               │  periodic category/block
+                       review_page.py (called by enrich.py) ──> out/candidates.html
                                                                │
                                      human / AI review  <──────┘
                                            │
@@ -32,22 +38,33 @@ extract.py ──> out/units.parquet ──> candidates.py ──> out/candidate
    `lsh_bands` bands of `lsh_rows` values; groups sharing a band become candidate pairs, and a pair
    is merged only if its estimated Jaccard (share of equal MinHash values out of 64) is at least
    `near_jaccard`. Merging uses union-find, so clusters are transitive.
+3b. Tighten (v2): in each merged cluster of 3+ exact groups, the medoid is the group with the largest
+   size-weighted sum of estimated Jaccard to the others. If the other members' average estimated
+   Jaccard to the medoid is below `near_jaccard - split_margin`, the medoid keeps only the groups within
+   `near_jaccard` of it and the rest are re-joined by their own verified pairs (and tightened again).
+   `clusters_split` and `clusters_from_splits` in `clusters-summary.json` count this.
 4. `cluster_id` = first 12 hex of sha256 of the sorted member `unit_id`s joined by newlines.
 5. Gate on `candidate.min_units`, `min_repos` and `require_pure_share`, then score (0 to 100) and
    drop rows below `min_score`.
 6. Fill the candidate fields (CONTRACT.md) from evidence only, sort by score descending then
-   `cluster_id`, and write the outputs.
+   `cluster_id`, mark `sibling_clusters`, and write the outputs.
 
 ## Running
 
 From the repository root (Python 3.12+, `pyarrow`, `numpy`; no network):
 
 ```
-python fingerprints/extract.py ...            # writes fingerprints/out/units.parquet
+python fingerprints/extract.py --src <folder of clones> --out fingerprints/out
 python fingerprints/candidates.py --units fingerprints/out/units.parquet \
   --rules fingerprints/rules.json --dictionary data/dictionary.json --out fingerprints/out
+python fingerprints/modular_join.py --db /tmp/ms/modular.sqlite --out fingerprints/out   # optional
+python fingerprints/enrich.py --out fingerprints/out --dictionary data/dictionary.json \
+  --elements <clones>/elements/catalogue/elements.json                                   # optional
 python -m unittest discover -s fingerprints -p 'test_*.py'
 ```
+
+Without `--db`, `modular_join.py` records that nothing was joined; without `--elements`, `enrich.py`
+still proposes periodic categories from the dictionary and writes the review page.
 
 Optional: `--ledger PATH` (default `fingerprints/runs.tsv`) and `--latest PATH` (default
 `fingerprints/LATEST.md`).
@@ -59,6 +76,13 @@ Outputs in `out/`:
   `repo@commit path#Lfrom-Lto`, followed by the per-part scores so a ranking can be explained.
 - `clusters-summary.json`: counts at each stage, thresholds, weights, sha256 of `rules.json` and of
   `units.parquet`, runtime and known limits.
+- `units-modular.parquet`, `modular-join-summary.json`: from `modular_join.py` (see below).
+- `enrich-summary.json`: from `enrich.py`.
+- `candidates.html`: static review page (no JavaScript; GlobalGrid2050 / Pipeline News palette):
+  every candidate with score, suggested word, names, repos, members linked to GitHub at
+  `commit#Lfrom-Lto`, Modular Star family / line / underground link when joined, proposed Elements
+  keys and periodic category, and a proposed dictionary entry to copy after review (no number or
+  identity is invented: `number` reads "ASSIGNED AT REVIEW").
 
 Each run also appends one line to `runs.tsv` and rewrites `LATEST.md` (top 25, no links).
 
@@ -74,6 +98,7 @@ JSON has no comments, so every key is explained here.
 | `cluster.lsh_rows` | MinHash values per band. `lsh_bands * lsh_rows` must be at most 64. More bands or fewer rows find more candidate pairs (slower, higher recall); every pair is still verified against `near_jaccard`. |
 | `cluster.lsh_max_bucket` | If more than this many groups share one band bucket (typically boilerplate), each is compared only with the first in the bucket instead of all pairs. Keeps the run bounded. |
 | `cluster.min_tokens` | Units with fewer tokens are ignored (too small to be a capability). |
+| `cluster.split_margin` | A merged cluster is split when its members' average estimated Jaccard to the medoid is below `near_jaccard - split_margin` (step 3b). `1.0` switches splitting off. |
 | `candidate.min_units` | Minimum cluster size (number of units). |
 | `candidate.min_repos` | Minimum number of distinct repositories in the cluster. |
 | `candidate.require_pure_share` | Minimum share of members with no detected side effects. |
@@ -94,14 +119,22 @@ JSON has no comments, so every key is explained here.
 | `unit_terms_ignore` | `unit_terms` that are too ambiguous to count (`amp` from `&amp;`, single letters such as `a`, `m`, `v`); removed from scoring and from `units_found`. |
 | `doc_ignore_regex` | Case-insensitive regular expressions; a doc that matches is treated as absent for the doc part and the capability draft (generated `Family #...` annotations, provenance stamps, banner lines, bare `@param` tags). |
 | `github_owner` | Owner prefixed to repository names without one when building GitHub links. |
-| `verb_lexicon` | Maps lower-case name pieces (camelCase, snake_case and kebab-case are split) to an upper-case VEDIC verb. The first piece of the top name found here becomes `suggested_word`; words already used in `dictionary.json` are preferred. |
+| `verb_lexicon` | Maps lower-case name pieces (camelCase, snake_case and kebab-case are split) to an upper-case VEDIC word. Used for `suggested_word` when no dictionary word fits (see below): a hit on the leading piece (after `generic_pieces`) wins if it is a verb; otherwise the first noun hit; otherwise the first hit. |
+| `noun_words` | The small part-of-speech list: VEDIC words from `verb_lexicon` that are nouns (VOLTAGE, BEARING, PERCENT, ...). Every other lexicon word counts as a verb. |
 | `generic_pieces` | Name pieces skipped by the fallback (get, set, compute, ...). When no piece is in `verb_lexicon`, `suggested_word` is the upper-cased first alphabetic piece of 3+ letters not in this list, else `''`. |
 | `stop_names` | Names never worth a word (main, `__init__`, constructor, render, callback, ...); matched case-insensitively and removed before clustering. |
 | `stop_name_regex` | Regular expressions; matching names are removed too (test functions, `onClick`-style handlers). |
 
 ## Candidate fields drawn from evidence
 
-- `names`: member names, most common first. `suggested_word`: see `verb_lexicon`.
+- `names`: member names, most common first.
+- `suggested_word`, in order: (1) the dictionary word whose `translation_ref` name equals a member
+  name of two or more word pieces (`dropPercent` -> PERCENT; bare `apply`, `load` are too common);
+  (2) the dictionary word whose word pieces all occur in the top name and whose `translation_ref`
+  name, inputs and output share at least two (singularised) pieces with it; (3) `verb_lexicon` as
+  above; (4) the first non-generic piece of 3+ letters, upper-cased.
+- `sibling_clusters`: other candidates with the same top name and the same `already_vedic` word (or
+  both none). They stay separate (their structure differs) but should be reviewed together.
 - `already_vedic`: the existing dictionary word whose `translation_ref` last segment (after the
   final `:`) equals any member name; lowest dictionary number wins; else `''`. A name match is a
   lead, not proof of identity.
@@ -126,9 +159,34 @@ identical logic only, fingerprints also gather copies that drifted.
     gunzip /tmp/ms/modular.sqlite.gz
     python fingerprints/modular_join.py --db /tmp/ms/modular.sqlite --out fingerprints/out
 
-Next: carry each unit's first Modular Star line number (from `tablet.lines`) so a candidate opens in
-the wafer's underground reader (`?line=N`, command `block N`), and attach Elements catalogue keys and
-the Periodic Table category where they resolve.
+Line keys (v2): every tablet stores `lines`, the permanent line number of each physical line packed
+as unsigned 32-bit little-endian integers, 4 bytes per line (`pack`/`unpack` in
+`stars/modular-star/lib.mjs`). A unit's first permanent line is `unpack(lines)[line_from - 1]`, written
+as `ms_line` in `units-modular.parquet`. Each candidate gets `ms_lines` (first line of up to 5 members,
+in member order) and `underground_url`
+(`https://globalgrid2050.com/testcode/wafer-development-environment/202609180205-underground/?line=N`)
+for the top member: the `import_hint` member when it has a line, else the first member that has one.
+The test builds a synthetic SQLite whose `lines` blobs are packed byte-for-byte as `lib.mjs` packs them.
+
+## Elements catalogue and Periodic Table (proposals)
+
+`enrich.py` (stdlib + pyarrow) adds, as proposals marked `enrichment_state = PROPOSAL`:
+
+- `elements_keys` / `elements_evidence`: Elements catalogue keys (`Ventusltd/elements`,
+  `catalogue/elements.json`), strongest first: `family` (the candidate's Modular Star families are in
+  the element's `function_keys`: identity), `path+name` (a member lives in one of the element's files
+  and carries one of its function names, from `catalogue/functions.json`), `path` (same repo and
+  path), `path-family` (same once `20YYMMDD[hhmm]` is masked), `name` (a function name of two or more
+  pieces matches). Ties: more members matched, then fewer element files (more specific), then number.
+- `periodic_category_proposed`, `periodic_block_proposed`, `periodic_basis`: the `already_vedic`
+  entry's category and block; otherwise a vote of the three dictionary entries most similar by name
+  pieces (word, `translation_ref` name, inputs, output) to the candidate's names, word and units,
+  requiring a shared name piece (unit terms alone are not enough) and Jaccard >= 0.1. The block is
+  never `Unresolved`; failing the dictionary it is the symbol of an element matched by `family` or
+  `path+name`. Missing evidence stays empty.
+
+The `fingerprints` workflow does not yet call `enrich.py`; add after the join step:
+`python fingerprints/enrich.py --out fingerprints/out --dictionary data/dictionary.json --elements clones/elements/catalogue/elements.json`.
 
 The weekly and on-demand `fingerprints` workflow (`.github/workflows/fingerprints.yml`) runs the whole
 pipeline on GitHub's machine, including this join, and keeps the tables as a 90-day artifact.
@@ -167,10 +225,30 @@ Other improvements:
   more verbs, stop names `at`, `of`, `value`, `build`, `collection`, `graph`.
 - v3: banner lines (runs of `-`, `=` or box-drawing characters) also ignored as docs.
 - v4: removed `voltage` from `verb_lexicon` so `voltage_drop` suggests `DROP`, not `VOLTAGE`.
+- v5 (fingerprints v2): single-letter unit terms (`a`, `m`, `v`, ...) in `extract.py` now count only
+  after a number or a unit-context piece (`voltageV`, `span50M`, `cableLengthM`) or as a whole
+  parameter name when the unit already has a domain term; before, any non-first piece counted
+  (`dataA`, `getV`). `suggested_word` prefers existing dictionary words (8 of 902 words changed:
+  `dropPercent` DROP -> PERCENT, `_zoneDrawCirclePoints` PRESENT -> CIRCLE, `_zoneDrawCalcArea`
+  PRESENT -> AREA, `buildWhere` WHERE -> QUERY, `nearestProjects` RANK -> FIND NEARBY PROJECTS, ...).
+  New `noun_words`, `cluster.split_margin = 0.1` (medoid split) and `sibling_clusters`. On the real
+  estate no cluster fell below the split floor (0.7): the loosest of 163 multi-group clusters had an
+  average of 0.755 to its medoid, so the 902 candidates and their members are unchanged; the split
+  guards against future chaining. The unit-term rule changed `unit_terms` of 3,253 units (about
+  3,360 single-letter matches dropped, 560 gained from parameter names); single letters are in
+  `unit_terms_ignore`, so scores do not move from it. The top 5 are still the existing words MEASURE,
+  DESTINATION, VOLTAGE, BEARING, REPRESENT. (v4 -> v6: 11 of 902 scores changed, all via
+  `verb_known` from the new word choice.)
+- v6: siblings also for clusters sharing a top name with no dictionary word (118 candidates now list
+  siblings; `describe` x3, `createGeoJSONCircle` x2, `lookupOD` x2). Lexicon: `union` -> MERGE
+  (`makeUnionFind` was SEARCH from `find`), `near` -> SEARCH (`near(rows, selection)` filters rows
+  within a radius), `legality`/`legal` -> CHECK (`legality(kind, cross)` refuses an edge whose ends
+  carry different voltages); `legality` therefore gains `verb_known` and rises from #7 to #5.
 
 ## Committed versus generated
 
-Committed: `extract.py`, `candidates.py`, their tests, `rules.json`, `CONTRACT.md`, this README,
+Committed: `extract.py`, `candidates.py`, `modular_join.py`, `enrich.py`, `review_page.py`, their
+tests, `rules.json`, `CONTRACT.md`, this README,
 `runs.tsv` (the small ledger showing how each run and rules change moved the results) and
 `LATEST.md` (top 25 of the latest run).
 
@@ -178,7 +256,12 @@ Generated, not committed: everything in `out/` (ignored by `fingerprints/.gitign
 
 ## Limits
 
-- Clustering is transitive: members of one cluster need not all be near each other.
+- Clustering is transitive, then tightened around a medoid: members of one cluster need not all be
+  near each other, but on average they are near its medoid.
 - Equal structure is not equal meaning; equal names are not equal identity.
 - Called-by evidence matches bare names, not resolved imports, so common names inflate it.
 - Units copied within one repository count towards size but not towards spread.
+- Elements path matches show where code lives, not that it is the same logic; a cartridge file holds
+  many functions. Only `family` evidence is identity, and it needs the Modular Star database.
+- Proposed periodic categories come from name likeness to the 102 existing entries, most of which
+  have `periodic_block_candidate = Unresolved`.

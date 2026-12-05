@@ -256,6 +256,17 @@ class Terms(unittest.TestCase):
         self.assertEqual(X.unit_terms(['cableLengthM', 'totalKWh', 'a', 'm'], ['11 kV feeder', 'name']),
                          ['cable', 'feeder', 'kv', 'kwh', 'm'])
 
+    def test_single_letters_need_context(self):
+        # Non-first pieces without a number or unit context no longer count (v2 gap a).
+        self.assertEqual(X.unit_terms(['dataA', 'itemM', 'getV', 'rowS'], []), [])
+        self.assertEqual(X.unit_terms(['voltageV'], []), ['v', 'voltage'])
+        self.assertEqual(X.unit_terms(['span50M'], []), ['m'])
+        # Whole parameter names count only when the unit already carries a domain term.
+        self.assertEqual(X.unit_terms(['add', 'a', 'b'], [], params=['a', 'b']), [])
+        self.assertEqual(X.unit_terms(['dropKv', 'v'], [], params=['v']), ['kv', 'v'])
+        # Strings keep the number rule.
+        self.assertEqual(X.unit_terms([], ['a b m', '5 m']), ['m'])
+
 
 if __name__ == '__main__':
     unittest.main()

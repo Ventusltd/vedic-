@@ -36,6 +36,7 @@ CANDIDATE_SCHEMA = pa.schema([
     ("units_found", pa.list_(pa.string())), ("pure_share", pa.float64()),
     ("import_hint", pa.string()), ("members", pa.list_(pa.string())),
     ("rules_version", pa.string()), ("state", pa.string()),
+    ("sibling_clusters", pa.list_(pa.string())),
 ])
 
 
@@ -66,18 +67,23 @@ def load_units(path):
     return table.select(list(UNIT_COLUMNS)).to_pylist()
 
 
-def load_dictionary(path):
-    """Map a translation_ref's last segment to the existing VEDIC word (lowest number wins)."""
+def load_dictionary_entries(path):
+    """Dictionary entries sorted by number (empty list if there is no dictionary)."""
     if path is None or not Path(path).exists():
-        return {}
+        return []
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     entries = data.get("entries", data) if isinstance(data, dict) else data
+    return sorted((e for e in entries if e.get("word")),
+                  key=lambda e: (e.get("number") or 0, e.get("word") or ""))
+
+
+def load_dictionary(path):
+    """Map a translation_ref's last segment to the existing VEDIC word (lowest number wins)."""
     by_name = {}
-    for entry in sorted(entries, key=lambda e: (e.get("number") or 0, e.get("word") or "")):
+    for entry in load_dictionary_entries(path):
         ref = entry.get("translation_ref")
-        if not ref or not entry.get("word"):
-            continue
-        by_name.setdefault(ref.rsplit(":", 1)[-1], entry["word"])
+        if ref:
+            by_name.setdefault(ref.rsplit(":", 1)[-1], entry["word"])
     return by_name
 
 
@@ -98,14 +104,72 @@ def stop_matcher(rules):
     return lambda name: (name or "").lower() in stops or any(p.search(name or "") for p in patterns)
 
 
-def suggest_word(name, rules):
-    """First name piece found in verb_lexicon; else UPPER of the first non-generic word piece."""
+def singular(piece):
+    return piece[:-1] if len(piece) > 3 and piece.endswith("s") and not piece.endswith("ss") else piece
+
+
+def entry_pieces(entry):
+    """Name pieces of a dictionary entry's translation_ref name, inputs and output (singularised)."""
+    ref = (entry.get("translation_ref") or "").rsplit(":", 1)[-1]
+    words = [ref] + [str(x) for x in entry.get("inputs") or []] + [str(entry.get("output") or "")]
+    return {singular(p) for w in words for p in name_pieces(w) if p.isalpha() and len(p) >= 2}
+
+
+def is_noun(word, rules):
+    return word.upper() in {w.upper() for w in rules.get("noun_words", [])}
+
+
+def dictionary_word(names, entries):
+    """Existing dictionary word for these member names, or ''.
+
+    1. An entry whose translation_ref name equals a member name of two or more word pieces (names in
+       order, lowest number wins).
+    2. Otherwise an entry whose word pieces all appear in the top name and whose translation_ref name,
+       inputs or output share the most pieces with the top name (at least two shared pieces; ties go
+       to the lower dictionary number). A lead for review, not proof of identity."""
+    if not entries:
+        return ""
+    by_ref = {}
+    for entry in entries:
+        ref = entry.get("translation_ref")
+        if ref:
+            by_ref.setdefault(ref.rsplit(":", 1)[-1], entry["word"])
+    for name in names:
+        # Bare one-piece names (apply, load, index) are too common to identify an entry by name alone.
+        if name in by_ref and len({p for p in name_pieces(name) if p.isalpha()}) >= 2:
+            return by_ref[name]
+    pieces = {singular(p) for p in name_pieces(names[0] if names else "")}
+    best, best_overlap = "", 1
+    for entry in entries:
+        word_pieces = {singular(p) for p in name_pieces(entry["word"])}
+        if not word_pieces or not word_pieces <= pieces:
+            continue
+        overlap = len(pieces & (entry_pieces(entry) | word_pieces))
+        if overlap > best_overlap:
+            best, best_overlap = entry["word"], overlap
+    return best
+
+
+def suggest_word(name, rules, names=None, entries=None):
+    """(word, known): an existing dictionary word that fits (see dictionary_word); else the verb_lexicon
+    word of the top name: a leading verb, else the first noun (noun_words), else the first hit; else
+    UPPER of the first non-generic word piece of 3+ letters; else ''."""
+    word = dictionary_word(names or [name], entries or [])
+    if word:
+        return word, True
     lexicon = {k.lower(): v for k, v in rules["verb_lexicon"].items()}
-    pieces = name_pieces(name)
-    for piece in pieces:
-        if piece in lexicon:
-            return lexicon[piece], True
     generic = {g.lower() for g in rules.get("generic_pieces", [])}
+    pieces = name_pieces(name)
+    hits = [(i, lexicon[p]) for i, p in enumerate(pieces) if p in lexicon]
+    if hits:
+        # A verb in leading position (after generic pieces such as get/compute) names the action:
+        # drawCircle -> PRESENT. Later in a name a lexicon verb is usually a noun (lossLoadFactor,
+        # heightStore), so a noun hit is preferred there; otherwise the first hit.
+        lead = next((i for i, p in enumerate(pieces) if p not in generic), None)
+        if hits[0][0] == lead and not is_noun(hits[0][1], rules):
+            return hits[0][1], True
+        nouns = [w for _, w in hits if is_noun(w, rules)]
+        return (nouns or [hits[0][1]])[0], True
     for piece in pieces:
         if piece not in generic and piece.isalpha() and len(piece) >= 3:
             return piece.upper(), False
@@ -184,14 +248,75 @@ def cluster_units(units, rules):
                       cfg.get("lsh_max_bucket", 400))
     stats["lsh_candidate_pairs"] = len(pairs)
     uf = UnionFind(len(keys))
+    edges = defaultdict(set)
     for a, b in sorted(pairs):
         if float(np.mean(signatures[a] == signatures[b])) >= cfg["near_jaccard"]:
             stats["near_pairs_verified"] += 1
             uf.union(a, b)
-    merged = defaultdict(list)
-    for row, key in enumerate(keys):
-        merged[uf.find(row)].extend(groups[key])
-    return [sorted(v) for v in merged.values()], stats
+            edges[a].add(b)
+            edges[b].add(a)
+    components = defaultdict(list)
+    for row in range(len(keys)):
+        components[uf.find(row)].append(row)
+    floor = cfg["near_jaccard"] - cfg.get("split_margin", 0.1)
+    weights = [len(groups[key]) for key in keys]
+    stats["clusters_split"] = 0
+    stats["clusters_from_splits"] = 0
+    out = []
+    for rows in components.values():
+        parts = tighten(sorted(rows), signatures, weights, edges, cfg["near_jaccard"], floor)
+        if len(parts) > 1:
+            stats["clusters_split"] += 1
+            stats["clusters_from_splits"] += len(parts)
+        for part in parts:
+            out.append(sorted(i for row in part for i in groups[keys[row]]))
+    return out, stats
+
+
+def medoid_average(rows, signatures, weights):
+    """Medoid of exact groups `rows` (largest weighted sum of estimated Jaccard to the others; lowest
+    row on ties) and the unit-weighted average estimated Jaccard of the other groups' units to it."""
+    sig = signatures[rows]
+    sim = (sig[:, None, :] == sig[None, :, :]).mean(axis=2)
+    w = np.array([weights[r] for r in rows], dtype=float)
+    totals = (sim * w[None, :]).sum(axis=1) - w  # exclude self
+    m = int(np.argmax(totals))  # argmax returns the first maximum: deterministic
+    others = [j for j in range(len(rows)) if j != m]
+    if not others:
+        return m, 1.0, sim
+    avg = float(sum(w[j] * sim[m, j] for j in others) / sum(w[j] for j in others))
+    return m, avg, sim
+
+
+def tighten(rows, signatures, weights, edges, near, floor):
+    """Split a union-find component whose members drifted away from its medoid (LSH chaining).
+
+    If the average estimated Jaccard of the other members to the medoid is below `floor`, the medoid
+    keeps the groups within `near` of it; the rest are re-joined by their own verified pairs only,
+    and each of those parts is tightened again. Returns a list of row lists."""
+    if len(rows) < 3:
+        return [rows]
+    m, avg, sim = medoid_average(rows, signatures, weights)
+    if avg >= floor:
+        return [rows]
+    core = [rows[j] for j in range(len(rows)) if j == m or sim[m, j] >= near]
+    rest = [r for r in rows if r not in set(core)]
+    parts, seen = [core], set()
+    restset = set(rest)
+    for start in rest:
+        if start in seen:
+            continue
+        comp, stack = [], [start]
+        seen.add(start)
+        while stack:
+            x = stack.pop()
+            comp.append(x)
+            for y in sorted(edges[x]):
+                if y in restset and y not in seen:
+                    seen.add(y)
+                    stack.append(y)
+        parts.extend(tighten(sorted(comp), signatures, weights, edges, near, floor))
+    return parts
 
 
 def cluster_id(unit_ids):
@@ -297,6 +422,7 @@ def analyse(units_path, rules_path, dictionary_path, out_dir, ledger=None, lates
     rules_sha = sha256_file(rules_path)
     cfg, gate, weights = rules["cluster"], rules["candidate"], rules["weights"]
     all_units = load_units(units_path)
+    entries = load_dictionary_entries(dictionary_path)
     vedic = load_dictionary(dictionary_path)
 
     is_stop = stop_matcher(rules)
@@ -335,7 +461,7 @@ def analyse(units_path, rules_path, dictionary_path, out_dir, ledger=None, lates
         own = set(member_ids)
         names = most_common_sorted(Counter(u["name"] for u in members))
         caller_ids = set().union(*(callers[n] for n in set(names))) - own
-        word, known = suggest_word(names[0], rules)
+        word, known = suggest_word(names[0], rules, names, entries)
         parts = score_parts(members, len(caller_ids), known, rules, doc_patterns)
         score = weighted_score(parts, weights)
         if score < gate.get("min_score", 0):
@@ -374,6 +500,7 @@ def analyse(units_path, rules_path, dictionary_path, out_dir, ledger=None, lates
         links[cid] = [(f"{u['repo']}:{u['path']}", github_url(u, rules.get("github_owner", ""))) for u in examples]
 
     rows.sort(key=lambda r: (-r["score"], r["cluster_id"]))
+    mark_siblings(rows)
     if gate.get("max_candidates"):
         rows = rows[:gate["max_candidates"]]
 
@@ -424,6 +551,18 @@ def analyse(units_path, rules_path, dictionary_path, out_dir, ledger=None, lates
     return summary
 
 
+def mark_siblings(rows):
+    """Clusters sharing a top name and the same already_vedic word (or both none) stay separate (their
+    structure differs) but each lists the others, in rank order, in sibling_clusters, so a reviewer
+    reads them together (describe x3, createGeoJSONCircle x2)."""
+    by_key = defaultdict(list)
+    for r in rows:
+        by_key[(r["names"][0], r["already_vedic"])].append(r["cluster_id"])
+    for r in rows:
+        group = by_key[(r["names"][0], r["already_vedic"])]
+        r["sibling_clusters"] = [c for c in group if c != r["cluster_id"]]
+
+
 def append_run(path, values):
     path.parent.mkdir(parents=True, exist_ok=True)
     new = not path.exists() or path.stat().st_size == 0
@@ -435,6 +574,12 @@ def append_run(path, values):
 
 def cell(text):
     return str(text).replace("|", "\\|").replace("\n", " ")
+
+
+def names_cell(r):
+    text = ", ".join(r["names"][:3])
+    sib = r.get("sibling_clusters") or []
+    return text + (f" (+{len(sib)} sibling{'s' if len(sib) > 1 else ''})" if sib else "")
 
 
 def render_markdown(rows, parts_by_id, links, rules, rules_sha):
@@ -451,7 +596,7 @@ def render_markdown(rows, parts_by_id, links, rules, rules_sha):
     for rank, r in enumerate(rows, 1):
         examples = "<br>".join(f"[{cell(label)}]({url})" for label, url in links[r["cluster_id"]])
         lines.append("| " + " | ".join(cell(v) for v in (
-            rank, r["suggested_word"] or "-", ", ".join(r["names"][:3]), r["already_vedic"] or "-",
+            rank, r["suggested_word"] or "-", names_cell(r), r["already_vedic"] or "-",
             r["n_repos"], r["size"], f"{r['score']:.1f}", f"{r['pure_share']:.2f}",
             ", ".join(r["units_found"][:5]) or "-", r["capability_draft"][:140])) + f" | {examples} |")
     lines += ["", "## Score parts (0-1) for the rows above", "",
@@ -478,7 +623,7 @@ def render_latest(rows, summary):
     ]
     for rank, r in enumerate(rows, 1):
         lines.append("| " + " | ".join(cell(v) for v in (
-            rank, r["suggested_word"] or "-", ", ".join(r["names"][:3]), r["already_vedic"] or "-",
+            rank, r["suggested_word"] or "-", names_cell(r), r["already_vedic"] or "-",
             r["n_repos"], r["size"], f"{r['score']:.1f}")) + " |")
     return "\n".join(lines) + "\n"
 

@@ -1,11 +1,12 @@
 {
-  "rules_version": "vedic-fingerprint-rules-v4",
+  "rules_version": "vedic-fingerprint-rules-v6",
   "cluster": {
     "near_jaccard": 0.8,
     "lsh_bands": 16,
     "lsh_rows": 4,
     "lsh_max_bucket": 400,
-    "min_tokens": 25
+    "min_tokens": 25,
+    "split_margin": 0.1
   },
   "candidate": {
     "min_units": 3,
@@ -208,8 +209,31 @@
     "cartesian": "CONVERT",
     "bng": "CONVERT",
     "wgs84": "CONVERT",
-    "volt": "DROP"
+    "volt": "DROP",
+    "union": "MERGE",
+    "near": "SEARCH",
+    "legality": "CHECK",
+    "legal": "CHECK"
   },
+  "noun_words": [
+    "AREA",
+    "BEARING",
+    "CABLE",
+    "CIRCLE",
+    "CURRENT",
+    "DESTINATION",
+    "DROP",
+    "ENERGY",
+    "HEIGHT",
+    "IMPEDANCE",
+    "LENGTH",
+    "LOSS",
+    "PERCENT",
+    "POWER",
+    "REACTIVE",
+    "APPARENT",
+    "VOLTAGE"
+  ],
   "generic_pieces": [
     "get",
     "set",

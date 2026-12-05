@@ -64,6 +64,8 @@ jobs:
           python fingerprints/candidates.py --units fingerprints/out/units.parquet --rules fingerprints/rules.json \
             --dictionary data/dictionary.json --out fingerprints/out
           python fingerprints/modular_join.py --db /tmp/ms/modular.sqlite --out fingerprints/out
+          python fingerprints/enrich.py --out fingerprints/out --dictionary data/dictionary.json \
+            --elements clones/elements/catalogue/elements.json
           tail -n 3 fingerprints/runs.tsv
       - uses: actions/upload-artifact@v4
         with:

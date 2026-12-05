@@ -227,6 +227,69 @@ class CandidatesTest(unittest.TestCase):
         summary = json.loads((self.dir / "out" / "clusters-summary.json").read_text())
         self.assertEqual(summary["rules_sha256"], C.sha256_file(RULES_PATH))
 
+    # ---- v2: dictionary words, chain splitting, siblings
+    def test_dictionary_word_preferred(self):
+        entries = [
+            {"number": 24, "word": "DROP", "translation_ref": "engine:voltage-drop:voltageDropVolts",
+             "inputs": ["current_a", "length_m"], "output": "voltage_drop_record"},
+            {"number": 25, "word": "PERCENT", "translation_ref": "engine:voltage-drop:dropPercent",
+             "inputs": ["drop_volts", "nominal_volts"], "output": "drop_percent"},
+        ]
+        # Exact translation_ref name wins over the lexicon's first piece.
+        self.assertEqual(C.suggest_word("dropPercent", self.rules, ["dropPercent"], entries)[0], "PERCENT")
+        # Without an exact name, the entry whose ref/inputs/output share most pieces wins.
+        self.assertEqual(C.suggest_word("percentDropVolts", self.rules, None, entries)[0], "PERCENT")
+        self.assertEqual(C.suggest_word("voltage_drop", self.rules, None, entries)[0], "DROP")
+        # One shared piece is not enough evidence.
+        self.assertEqual(C.dictionary_word(["percentile"], entries), "")
+        # Bare one-piece names do not identify an entry by name alone.
+        self.assertEqual(C.dictionary_word(["apply"], [{"number": 1, "word": "FILTER PROJECTS",
+                                                         "translation_ref": "x:apply"}]), "")
+        # A leading verb names the action; later lexicon verbs are usually nouns.
+        self.assertEqual(C.suggest_word("drawCircle", self.rules)[0], "PRESENT")
+        self.assertEqual(C.suggest_word("getDrawCircle", self.rules)[0], "PRESENT")
+        self.assertEqual(C.suggest_word("lossLoadFactor", self.rules)[0], "LOSS")
+        self.assertEqual(C.suggest_word("heightStore", self.rules)[0], "HEIGHT")
+        self.assertEqual(C.suggest_word("kmToMiles", self.rules)[0], "CONVERT")
+
+    def test_chained_cluster_is_split(self):
+        base = minhash(21)
+        chain = []
+        for step in range(7):  # each step changes 10 more positions: neighbours 0.84, two apart 0.69
+            sig = list(base)
+            for pos in range(10 * step):
+                sig[pos] = (base[pos] + 7) % 2**32
+            chain.append(sig)
+        rows = [unit(f"r{i}", f"chain{i}", sig, f"s-chain{i}", line=1) for i, sig in enumerate(chain)]
+        units = [dict(r) for r in rows]
+        clusters, stats = C.cluster_units(sorted(units, key=lambda u: u["unit_id"]), self.rules)
+        sizes = sorted(len(c) for c in clusters)
+        self.assertEqual(stats["clusters_split"], 1)
+        self.assertEqual(sizes, [2, 2, 3])
+        loose = copy.deepcopy(self.rules)
+        loose["cluster"]["split_margin"] = 1.0
+        clusters, stats = C.cluster_units(sorted(units, key=lambda u: u["unit_id"]), loose)
+        self.assertEqual([len(c) for c in clusters], [7])
+        self.assertEqual(stats["clusters_split"], 0)
+
+    def test_sibling_clusters(self):
+        other = minhash(31)
+        rows = synthetic() + [
+            unit(r, "distanceKm", other, "s-other", line=200, params=["a", "b"]) for r in ("x1", "x2", "x3")]
+        _, out = self.run_pipeline(rows)
+        dist = [r for r in out if r["names"][0] == "distanceKm"]
+        self.assertEqual(len(dist), 2)
+        self.assertEqual(dist[0]["sibling_clusters"], [dist[1]["cluster_id"]])
+        self.assertEqual(dist[1]["sibling_clusters"], [dist[0]["cluster_id"]])
+        self.assertEqual(self.by_name(out)["clampValue"]["sibling_clusters"], [])
+        # Same top name without a dictionary word: siblings too; a different vedic word: not.
+        rows = synthetic() + [
+            unit(r, "clampValue", other, "s-other", line=200, params=["a", "b"]) for r in ("x1", "x2", "x3")]
+        _, out = self.run_pipeline(rows)
+        clamps = [r for r in out if r["names"][0] == "clampValue"]
+        self.assertEqual([len(r["sibling_clusters"]) for r in clamps], [1, 1])
+        self.assertEqual(self.by_name(out)["distanceKm"]["sibling_clusters"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

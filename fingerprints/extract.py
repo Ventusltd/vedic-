@@ -81,7 +81,7 @@ STAMP = re.compile(r'(?<!\d)(20\d{6}(?:T?\d{4,6}Z?)?)(?!\d)')
 # Domain and unit terms. Matched, lower-cased, against camelCase/snake_case pieces of the unit's
 # identifiers (name, params and every identifier in the body) and against words in its strings.
 # Terms in AMBIGUOUS (single letters and very short words) only count as a non-first identifier piece
-# (cable_length_m, voltageV) or right after a number in a string ("11 kV", "5 m").
+# or right after a number in a string ("11 kV", "5 m"); single letters need more, see unit_terms().
 UNIT_TERMS = {
     'geodesy': ['lat', 'lon', 'lng', 'latitude', 'longitude', 'bearing', 'azimuth', 'heading', 'deg', 'degrees',
                 'rad', 'radians', 'km', 'm', 'metre', 'metres', 'meter', 'meters', 'mi', 'miles', 'haversine',
@@ -634,7 +634,25 @@ _WORD = re.compile(r'[a-z][a-z0-9]*')
 _NUM_UNIT = re.compile(r'\d\s*([a-z]{1,3})\b')
 
 
-def unit_terms(identifiers, strings):
+# Single-letter unit terms (a, m, v, w, h, s) are almost always loop variables or generic names. They
+# count only (1) as a piece right after a number or a quantity/unit context piece (cableLengthM,
+# voltageV, span50M, dropPercentV), or (2) as a whole parameter name when the same unit already shows a
+# non-ambiguous domain term (voltageDrop(i, v) with kv/cable elsewhere). Strings need a number first.
+UNIT_CONTEXT = {'length', 'len', 'dist', 'distance', 'height', 'width', 'depth', 'radius', 'span', 'size',
+                'voltage', 'volt', 'volts', 'current', 'power', 'drop', 'loss', 'losses', 'nominal', 'rated',
+                'rating', 'peak', 'load', 'speed', 'duration', 'delay', 'interval', 'timeout', 'elevation',
+                'altitude', 'offset', 'step', 'spacing', 'pitch', 'separation', 'route', 'cable', 'line'}
+
+
+def _letter_ok(pieces, idx):
+    """A single-letter piece counts only after a number or a unit-context/domain piece."""
+    if idx == 0:
+        return False
+    prev = pieces[idx - 1]
+    return prev.isdigit() or prev in UNIT_CONTEXT or (prev in TERM_GROUP and prev not in AMBIGUOUS)
+
+
+def unit_terms(identifiers, strings, params=()):
     found = set()
     for ident in identifiers:
         low = ident.lower().strip('#$_')
@@ -654,8 +672,12 @@ def unit_terms(identifiers, strings):
                 idx += 2
                 continue
             p = pieces[idx]
-            if p in TERM_GROUP and (p not in AMBIGUOUS or (idx > 0 and len(pieces) > 1)):
-                found.add(p)
+            if p in TERM_GROUP:
+                if len(p) == 1:
+                    if _letter_ok(pieces, idx):
+                        found.add(p)
+                elif p not in AMBIGUOUS or (idx > 0 and len(pieces) > 1):
+                    found.add(p)
             idx += 1
     for s in strings:
         low = s.lower()
@@ -667,6 +689,11 @@ def unit_terms(identifiers, strings):
         for u in _NUM_UNIT.findall(low):
             if u in TERM_GROUP:
                 found.add(u)
+    if found:  # whole single-letter parameter names, only with domain context already present
+        for p in params:
+            low = (p or '').lower()
+            if len(low) == 1 and low in TERM_GROUP:
+                found.add(low)
     return sorted(found)
 
 
@@ -770,7 +797,7 @@ def js_rows(src, base_line=0):
         rows.append(dict(lang='javascript', kind=kind, name=name or '<anonymous>', params=params,
                          line_from=lf + base_line, line_to=lt + base_line, n_lines=lt - lf + 1, n_tokens=len(struct),
                          exact_hash=sha(' '.join(exact)), struct=struct, doc=clean_doc(' '.join(doc_parts)),
-                         calls=calls, unit_terms=unit_terms([name or ''] + params + idents, strings),
+                         calls=calls, unit_terms=unit_terms([name or ''] + params + idents, strings, params),
                          side_effects=side_effects(_compact(comp), 'javascript')))
     return rows
 
@@ -924,7 +951,7 @@ def py_rows(text):
                         break
         rows.append(dict(lang='python', kind=kind, name=node.name, params=params, line_from=lf, line_to=lt,
                          n_lines=lt - lf + 1, n_tokens=n_tok, exact_hash=sha(' '.join(exact)), struct=struct,
-                         doc=clean_doc(doc), calls=calls, unit_terms=unit_terms([node.name] + params + idents, strings),
+                         doc=clean_doc(doc), calls=calls, unit_terms=unit_terms([node.name] + params + idents, strings, params),
                          side_effects=side_effects(_compact(comp), 'python')))
     return rows
 
