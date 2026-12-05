@@ -1,0 +1,5 @@
+utc_time_with_offset	rules_version	rules_sha256	units	clusters	candidates	top_candidate
+2026-12-05T01:00:48+00:00	vedic-fingerprint-rules-v1	bdeb4d9b082757fdc538dc15655fa086d7c01e2c696a4cb647a32e6944e83f3e	35362	14505	915	DESTINATION:destinationPoint:95.922
+2026-12-05T01:01:46+00:00	vedic-fingerprint-rules-v2	2840311cfc387dc6fd57a56f57f063da2671471a781436b605797d0444fe8219	35362	14390	902	MEASURE:distanceKm:94.135
+2026-12-05T01:01:57+00:00	vedic-fingerprint-rules-v3	d4f58a8fa33298bf4cf0c7ce71b0724d0cb9049db6dd3fbb9bc057f31690f5ff	35362	14390	902	MEASURE:distanceKm:94.135
+2026-12-05T01:02:11+00:00	vedic-fingerprint-rules-v4	bfc1cdf67cf8e63709261f90c94d8236f17812724c0c8c1cf5bd0ccc053dc40e	35362	14390	902	MEASURE:distanceKm:94.135

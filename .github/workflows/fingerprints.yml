@@ -1,0 +1,74 @@
+name: fingerprints
+
+# Tests the fingerprint scripts on every change to fingerprints/. On demand (and weekly) it also runs the
+# whole pipeline on GitHub's machine: clone every public Ventusltd repository, extract units, join them to
+# Modular Star's permanent numbers, propose VEDIC candidates. Generated tables are uploaded as a workflow
+# artifact, never committed; only the one-line ledger fingerprints/runs.tsv records each run.
+
+on:
+  push:
+    branches: [main]
+    paths: ['fingerprints/**', '.github/workflows/fingerprints.yml']
+  pull_request:
+    paths: ['fingerprints/**', '.github/workflows/fingerprints.yml']
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.4.6 pyarrow==25.0.1 duckdb==1.4.2
+      - run: python -m unittest discover -s fingerprints -p 'test_*.py' -v
+
+  run:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.4.6 pyarrow==25.0.1 duckdb==1.4.2
+      - name: Clone every public repository (one commit each)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir clones
+          gh api --paginate 'users/Ventusltd/repos?type=owner&per_page=100' \
+            --jq '.[] | select(.private == false and .fork == false and .archived == false) | .name' > repos.txt
+          while read -r r; do
+            GIT_LFS_SKIP_SMUDGE=1 timeout 900 git clone -q --depth 1 --filter=blob:limit=1m \
+              "https://github.com/Ventusltd/$r" "clones/$r" || echo "::warning::could not clone $r"
+          done < repos.txt
+      - name: Modular Star database
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/ms
+          gh release download modular-star --repo Ventusltd/stars --pattern modular.sqlite.gz --dir /tmp/ms \
+            && gunzip /tmp/ms/modular.sqlite.gz || echo "::warning::Modular Star database unavailable; families not joined"
+      - name: Extract, join, propose
+        run: |
+          python fingerprints/extract.py --src clones --out fingerprints/out
+          python fingerprints/candidates.py --units fingerprints/out/units.parquet --rules fingerprints/rules.json \
+            --dictionary data/dictionary.json --out fingerprints/out
+          python fingerprints/modular_join.py --db /tmp/ms/modular.sqlite --out fingerprints/out
+          tail -n 3 fingerprints/runs.tsv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fingerprints-${{ github.run_number }}
+          path: |
+            fingerprints/out
+            fingerprints/runs.tsv
+          retention-days: 90
