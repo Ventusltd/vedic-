@@ -1,21 +1,21 @@
 {
   "schema": "vedic.daily-state.v1",
   "source_commit": "1c95ee78c2dd3f1f72c0fd5a5f6e247aaf1624e0",
-  "run_id": 48621506803,
+  "run_id": 48864874290,
   "family": {
     "schema": "vedic.daily-family-pulse.v2",
     "producer_asset": {
-      "id": 859139336,
-      "size": 4838298,
-      "digest": "sha256:753ce653e84cbc4860ecc72e8af655bd005df653687663225c3130e800d4e79b",
-      "updated_at": "2026-12-10T07:08:33Z"
+      "id": 866052763,
+      "size": 4838098,
+      "digest": "sha256:c4ad312eb31d353b1fef2bf7ca01dbc9398b4b3b0c43447ded565780112683b9",
+      "updated_at": "2026-12-11T15:46:28Z"
     },
-    "producer_family_count": 44038,
-    "current_placement_family_count": 37047,
+    "producer_family_count": 44069,
+    "current_placement_family_count": 37057,
     "scanned_families": 100,
-    "previous_cursor": 1264,
-    "next_cursor": 1404,
-    "cursor_family_hash": "38b330047f2e68507981bb354686da5a98427f49b26a31c040eaf8eebaa62894",
+    "previous_cursor": 1404,
+    "next_cursor": 1602,
+    "cursor_family_hash": "feb164f4c7b3587faa62b5c163f3d1dca6beb7741a6f37153698d6bd54949eb9",
     "status": "research_candidates",
     "dictionary_count": 106,
     "proposed_dictionary_count": 106,
@@ -31,9 +31,9 @@
   },
   "accelerator": {
     "schema": "vedic.daily-accelerator.v1",
-    "database_sha256": "ae2de4a80bad0544981a53dc9d8d8f6d5058d4ea802b02d5aaccae8ee47e2a83",
+    "database_sha256": "3038da0b306abc4ae57bc4ca57ffa6d7c5a70a1f6a5bde218bba42ffa6ef83a0",
     "method_sha256": "efd4b4fb9fb6c597e3194db4c4b80dc3b13b40144da87c668af8f91683f90ca0",
-    "completed_rounds": 10,
+    "completed_rounds": 11,
     "probe_coverage": {
       "MEASURE GEODESIC DISTANCE": {
         "tested": 75,
@@ -88,7 +88,7 @@
         "total": 105
       },
       "VERIFY SOURCE IDENTITY": {
-        "tested": 160,
+        "tested": 176,
         "total": 180
       },
       "BUILD RELEASE MANIFESTS": {
@@ -104,7 +104,7 @@
         "total": 126
       },
       "FILTER AND RANK RECORDS": {
-        "tested": 160,
+        "tested": 168,
         "total": 168
       },
       "AGGREGATE DATA RECORDS": {
@@ -112,15 +112,15 @@
         "total": 147
       },
       "PARSE STRUCTURED DOCUMENTS": {
-        "tested": 160,
+        "tested": 176,
         "total": 180
       },
       "CONTROL MAP VIEW": {
-        "tested": 160,
+        "tested": 176,
         "total": 196
       },
       "RENDER USER INTERFACE": {
-        "tested": 160,
+        "tested": 176,
         "total": 180
       },
       "UPDATE APPLICATION STATE": {
@@ -132,35 +132,35 @@
         "total": 105
       },
       "START APPLICATION": {
-        "tested": 160,
+        "tested": 176,
         "total": 360
       },
       "BUILD INTERFACE LAYOUT": {
-        "tested": 160,
+        "tested": 176,
         "total": 315
       },
       "WRITE RESEARCH REPORTS": {
-        "tested": 160,
+        "tested": 176,
         "total": 196
       },
       "READ REMOTE DATA": {
-        "tested": 160,
+        "tested": 168,
         "total": 168
       },
       "RENDER MAP OVERLAYS": {
-        "tested": 160,
+        "tested": 168,
         "total": 168
       },
       "CREATE ELECTRICAL CIRCUITS": {
-        "tested": 160,
+        "tested": 168,
         "total": 168
       },
       "MANAGE LOCAL FILES": {
-        "tested": 160,
+        "tested": 176,
         "total": 196
       },
       "MATCH DATA IDENTIFIERS": {
-        "tested": 160,
+        "tested": 176,
         "total": 196
       }
     }
